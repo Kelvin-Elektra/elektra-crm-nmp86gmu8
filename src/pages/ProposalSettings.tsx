@@ -81,9 +81,17 @@ export default function ProposalSettings() {
   const [defaultValidityDays, setDefaultValidityDays] = useState(30)
   const [defaultLeadTimeDays, setDefaultLeadTimeDays] = useState(30)
   const [defaultLeadTimeText, setDefaultLeadTimeText] = useState('após assinatura do contrato')
+  const [defaultTariffAdjustment, setDefaultTariffAdjustment] = useState(8)
   const [defaultPaymentMethods, setDefaultPaymentMethods] = useState<string[]>([])
   const [newPaymentMethod, setNewPaymentMethod] = useState('')
-  const [defaultTariffAdjustment, setDefaultTariffAdjustment] = useState(8)
+
+  // Garantia de instalação e mão de obra (anos) — variável FIXA por companhia
+  const [installationWarrantyYears, setInstallationWarrantyYears] = useState(2)
+  interface ExecutionStage {
+    name: string
+    deadline: string
+  }
+  const [executionStages, setExecutionStages] = useState<ExecutionStage[]>([])
   const [indicators, setIndicators] = useState<{ inflation: string; interest: string }>({
     inflation: '5',
     interest: '1',
@@ -147,6 +155,19 @@ export default function ProposalSettings() {
             Array.isArray(rec.default_payment_methods) ? rec.default_payment_methods : [],
           )
           setDefaultTariffAdjustment(Number(rec.default_tariff_adjustment ?? 8))
+          setInstallationWarrantyYears(Number(rec.installation_warranty_years ?? 2) || 2)
+          const stages =
+            typeof rec.execution_stages === 'string'
+              ? safeParse(rec.execution_stages)
+              : rec.execution_stages
+          setExecutionStages(
+            Array.isArray(stages)
+              ? stages.map((s: any) => ({
+                  name: String(s?.name ?? ''),
+                  deadline: String(s?.deadline ?? ''),
+                }))
+              : [],
+          )
           const ind =
             typeof rec.indicators === 'string' ? safeParse(rec.indicators) : rec.indicators || {}
           setIndicators({
@@ -234,6 +255,10 @@ export default function ProposalSettings() {
         default_lead_time_text: defaultLeadTimeText,
         default_payment_methods: defaultPaymentMethods,
         default_tariff_adjustment: Number(defaultTariffAdjustment) || 0,
+        installation_warranty_years: Number(installationWarrantyYears) || 2,
+        execution_stages: executionStages
+          .filter((s) => s.name.trim() !== '' || s.deadline.trim() !== '')
+          .map((s) => ({ name: s.name.trim(), deadline: s.deadline.trim() })),
       })
       toast({ title: 'Sucesso', description: 'Configurações gerais salvas.' })
     } catch (err: any) {
@@ -448,6 +473,72 @@ export default function ProposalSettings() {
                   value={defaultTariffAdjustment}
                   onChange={(e) => setDefaultTariffAdjustment(Number(e.target.value))}
                 />
+              </div>
+              <div className="space-y-2 max-w-md">
+                <Label htmlFor="installation-warranty">
+                  Garantia de instalação e mão de obra (anos)
+                </Label>
+                <Input
+                  id="installation-warranty"
+                  type="number"
+                  min={0}
+                  value={installationWarrantyYears}
+                  onChange={(e) => setInstallationWarrantyYears(Number(e.target.value))}
+                />
+              </div>
+              <div className="space-y-2 max-w-2xl">
+                <Label>Etapas de execução</Label>
+                <p className="text-xs text-muted-foreground">
+                  Etapas exibidas nas propostas (ex.: Vistoria — Até 3 dias). Aplicadas a todas as
+                  propostas da companhia.
+                </p>
+                <div className="space-y-2">
+                  {executionStages.map((stage, idx) => (
+                    <div key={idx} className="flex gap-2 items-center">
+                      <Input
+                        value={stage.name}
+                        placeholder="Nome da etapa (ex.: Vistoria)"
+                        onChange={(e) =>
+                          setExecutionStages(
+                            executionStages.map((s, i) =>
+                              i === idx ? { ...s, name: e.target.value } : s,
+                            ),
+                          )
+                        }
+                      />
+                      <Input
+                        value={stage.deadline}
+                        placeholder="Prazo (ex.: Até 3 dias)"
+                        onChange={(e) =>
+                          setExecutionStages(
+                            executionStages.map((s, i) =>
+                              i === idx ? { ...s, deadline: e.target.value } : s,
+                            ),
+                          )
+                        }
+                      />
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        aria-label={`Remover etapa ${idx + 1}`}
+                        onClick={() =>
+                          setExecutionStages(executionStages.filter((_, i) => i !== idx))
+                        }
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setExecutionStages([...executionStages, { name: '', deadline: '' }])
+                  }
+                >
+                  <Plus className="mr-2 h-4 w-4" /> Adicionar etapa
+                </Button>
               </div>
               <div className="space-y-2 max-w-md">
                 <Label>Formas de pagamento padrão</Label>
