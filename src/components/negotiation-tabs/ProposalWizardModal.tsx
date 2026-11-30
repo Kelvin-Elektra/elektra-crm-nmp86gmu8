@@ -57,7 +57,6 @@ import {
   formatProposalDate,
   extractEstimatedMonthlyGeneration,
   buildEquipmentsArray,
-  buildCommercialConditionsArray,
 } from '@/lib/solar-calculations'
 import { applyEquipmentListStyle } from '@/lib/equipment-list-style'
 
@@ -739,16 +738,9 @@ export function ProposalWizardModal({ open, onOpenChange, neg, reload }: any) {
       const proposalDate = formatProposalDate(new Date())
       const validityDays = extractValidityDays(validity, new Date(), 10)
 
-      // Construir commercial_conditions
-      const commercialConditions = buildCommercialConditionsArray({
-        paymentTerms,
-        definedPaymentMethod,
-        acceptedPaymentMethods,
-        validityDays,
-        installationLeadTime,
-        moduleWarranty: rawPricingData?.rawModule?.warranty,
-        inverterWarranty: rawPricingData?.rawInverters?.[0]?.warranty,
-      })
+      // commercial_conditions fixo: apenas 'À vista' — o Gerador de Propostas
+      // define os espaços próprios do template, não devemos listá-los aqui.
+      const commercialConditions = [{ item: 'Pagamento', condicao: 'À vista' }]
 
       const negotiationPayload = {
         id: neg.id,
