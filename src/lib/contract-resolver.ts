@@ -141,6 +141,9 @@ export function buildContractContextFromNegotiation(
   const financial = activeProposal.snapshot_data?.financial || activeProposal || {}
   const snapshotData = activeProposal.snapshot_data || {}
   const pricingData = snapshotData.pricing_data || {}
+  // proposal_settings da companhia (fonte da garantia de instalação e etapas de execução)
+  const settings: Record<string, any> =
+    neg.expand?.proposal_settings || companyRecord?.proposal_settings || {}
 
   // Extração inteligente de modelo de módulo e inversor dos dados gravados ou snapshot
   let moduleModelName = ''
@@ -266,6 +269,17 @@ export function buildContractContextFromNegotiation(
     notes: neg.notes || '',
     description: neg.description || activeProposal.description || '',
     uc: neg.uc || lead.uc || 'A Definir / Nova Ligação',
+    // Garantia de instalação/mão de obra e etapas de execução (template 5):
+    // configurados por companhia em proposal_settings (aba Geral do CRM).
+    installation_warranty:
+      neg.installation_warranty ??
+      neg.expand?.proposal_settings?.installation_warranty_years ??
+      settings?.installation_warranty_years ??
+      2,
+    execution_stages:
+      (Array.isArray(neg.execution_stages) && neg.execution_stages.length > 0
+        ? neg.execution_stages
+        : settings?.execution_stages) || [],
   }
 
   const rawKwp =

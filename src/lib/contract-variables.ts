@@ -47,8 +47,15 @@ const MOCK_VALUES: Record<string, any> = {
   'negotiation.description': 'Sistema fotovoltaico conectado à rede para consumo residencial.',
   'negotiation.uc': '1234567890',
   'negotiation.commercial_conditions': [
-    { description: 'Pagamento à vista com 5% de desconto' },
-    { description: 'Financiamento bancário em 120 meses' },
+    { item: 'Pagamento', condicao: 'À vista' },
+    { item: 'Validade', condicao: '15 dias' },
+    { item: 'Prazo de entrega', condicao: 'Até 45 dias úteis' },
+  ],
+  'negotiation.installation_warranty': 2,
+  'negotiation.execution_stages': [
+    { name: 'Vistoria técnica', deadline: 'Até 3 dias úteis' },
+    { name: 'Homologação', deadline: 'Até 15 dias úteis' },
+    { name: 'Instalação', deadline: 'Até 1 dia útil' },
   ],
 
   // Dimensionamento / Usina
