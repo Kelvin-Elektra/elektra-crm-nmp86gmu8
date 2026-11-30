@@ -14,6 +14,8 @@ import { Plus, Trash2, Pencil, Search, FileSpreadsheet } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import pb from '@/lib/pocketbase/client'
 import { useToast } from '@/hooks/use-toast'
+import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
 import { CatalogCsvImportDialog, CatalogImportConfig } from '@/components/CatalogCsvImportDialog'
 
 export function ModulesTab() {
@@ -41,6 +43,7 @@ export function ModulesTab() {
     warranty_linear: '',
     annual_degradation: '',
     notes: '',
+    available: true,
   }
   const [form, setForm] = useState(initialForm)
 
@@ -93,6 +96,7 @@ export function ModulesTab() {
         ? Number(form.annual_degradation.replace(',', '.'))
         : null,
       price: form.price ? Number(form.price.replace(',', '.')) : null,
+      available: form.available,
       company_id: user.company_id,
     }
 
@@ -136,8 +140,23 @@ export function ModulesTab() {
           : '',
       price: mod.price?.toString().replace('.', ',') || '',
       notes: mod.notes || '',
+      available: mod.available !== false,
     })
     setEditingId(mod.id)
+  }
+
+  const toggleAvailability = async (mod: any) => {
+    const next = !mod.available
+    try {
+      await pb.collection('pv_modules').update(mod.id, { available: next })
+      toast({
+        title: 'Sucesso',
+        description: next ? 'Módulo marcado como disponível.' : 'Módulo marcado como indisponível.',
+      })
+      loadData()
+    } catch (err) {
+      toast({ variant: 'destructive', title: 'Erro', description: 'Falha ao atualizar o status.' })
+    }
   }
 
   const handleDelete = async (id: string) => {
@@ -421,6 +440,18 @@ export function ModulesTab() {
               className="bg-background"
             />
           </div>
+          <div className="space-y-2">
+            <Label className="font-semibold">Status</Label>
+            <div className="flex h-10 items-center">
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <Checkbox
+                  checked={form.available}
+                  onCheckedChange={(checked) => setForm({ ...form, available: checked === true })}
+                />
+                Disponível
+              </label>
+            </div>
+          </div>
           <div className="md:col-span-4 flex justify-end gap-2 mt-2">
             {editingId && (
               <Button type="button" variant="outline" onClick={resetForm}>
@@ -477,6 +508,7 @@ export function ModulesTab() {
                 <th className="p-3 font-medium">Degradação</th>
                 <th className="p-3 font-medium">Preço</th>
                 <th className="p-3 font-medium">Distribuidora</th>
+                <th className="p-3 font-medium">Status</th>
                 <th className="p-3 font-medium text-right">Ações</th>
               </tr>
             </thead>
@@ -533,6 +565,28 @@ export function ModulesTab() {
                       : '-'}
                   </td>
                   <td className="p-3">{d.expand?.distributor_id?.name}</td>
+                  <td className="p-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleAvailability(d)}
+                      aria-label={
+                        d.available !== false
+                          ? `Marcar ${d.name} como indisponível`
+                          : `Marcar ${d.name} como disponível`
+                      }
+                      className="cursor-pointer rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      <Badge
+                        className={
+                          d.available !== false
+                            ? 'bg-green-100 text-green-800 hover:bg-green-200'
+                            : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                        }
+                      >
+                        {d.available !== false ? 'Disponível' : 'Indisponível'}
+                      </Badge>
+                    </button>
+                  </td>
                   <td className="p-3 text-right">
                     <Button variant="ghost" size="icon" onClick={() => handleEdit(d)}>
                       <Pencil className="w-4 h-4 text-muted-foreground" />
@@ -545,7 +599,7 @@ export function ModulesTab() {
               ))}
               {filteredData.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="p-6 text-center text-muted-foreground">
+                  <td colSpan={11} className="p-6 text-center text-muted-foreground">
                     Nenhum módulo encontrado.
                   </td>
                 </tr>

@@ -45,6 +45,7 @@ export function InvertersTab() {
     overload: '30',
     price: '',
     mppt: '1',
+    available: true,
   }
   const [form, setForm] = useState(initialForm)
 
@@ -120,6 +121,7 @@ export function InvertersTab() {
       price: form.price ? parseNumber(form.price) : null,
       warranty: warrantyNum !== null && !isNaN(warrantyNum) ? `${warrantyNum} anos` : form.warranty,
       mppt: parseNumber(form.mppt),
+      available: form.available,
       company_id: user.company_id,
     }
 
@@ -164,6 +166,7 @@ export function InvertersTab() {
       overload: formatNumber(inv.overload),
       price: formatNumber(inv.price),
       mppt: formatNumber(inv.mppt),
+      available: inv.available !== false,
     })
     setEditingId(inv.id)
   }
@@ -184,6 +187,22 @@ export function InvertersTab() {
       return String(inv.voltage).includes('V') ? inv.voltage : `${inv.voltage}V`
     }
     return '-'
+  }
+
+  const toggleAvailability = async (inv: any) => {
+    const next = !inv.available
+    try {
+      await pb.collection('pv_inverters').update(inv.id, { available: next })
+      toast({
+        title: 'Sucesso',
+        description: next
+          ? 'Inversor marcado como disponível.'
+          : 'Inversor marcado como indisponível.',
+      })
+      loadData()
+    } catch (err) {
+      toast({ variant: 'destructive', title: 'Erro', description: 'Falha ao atualizar o status.' })
+    }
   }
 
   const handleDelete = async (id: string) => {
@@ -471,6 +490,18 @@ export function InvertersTab() {
             />
           </div>
 
+          <div className="space-y-2">
+            <Label className="font-semibold">Status</Label>
+            <div className="flex h-10 items-center">
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <Checkbox
+                  checked={form.available}
+                  onCheckedChange={(checked) => setForm({ ...form, available: checked === true })}
+                />
+                Disponível
+              </label>
+            </div>
+          </div>
           <div className="md:col-span-4 flex justify-end gap-2 mt-2">
             {editingId && (
               <Button type="button" variant="outline" onClick={resetForm}>
@@ -526,6 +557,7 @@ export function InvertersTab() {
                 <th className="p-3 font-medium">Garantia</th>
                 <th className="p-3 font-medium">Preço</th>
                 <th className="p-3 font-medium">Distribuidora</th>
+                <th className="p-3 font-medium">Status</th>
                 <th className="p-3 font-medium text-right">Ações</th>
               </tr>
             </thead>
@@ -564,7 +596,7 @@ export function InvertersTab() {
                 ))
               ) : filteredData.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="p-6 text-center text-muted-foreground">
+                  <td colSpan={10} className="p-6 text-center text-muted-foreground">
                     Nenhum inversor encontrado.
                   </td>
                 </tr>
@@ -592,6 +624,28 @@ export function InvertersTab() {
                         : '-'}
                     </td>
                     <td className="p-3">{d.expand?.distributor_id?.name}</td>
+                    <td className="p-3">
+                      <button
+                        type="button"
+                        onClick={() => toggleAvailability(d)}
+                        aria-label={
+                          d.available !== false
+                            ? `Marcar ${d.name} como indisponível`
+                            : `Marcar ${d.name} como disponível`
+                        }
+                        className="cursor-pointer rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        <Badge
+                          className={
+                            d.available !== false
+                              ? 'bg-green-100 text-green-800 hover:bg-green-200'
+                              : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                          }
+                        >
+                          {d.available !== false ? 'Disponível' : 'Indisponível'}
+                        </Badge>
+                      </button>
+                    </td>
                     <td className="p-3 text-right">
                       <Button variant="ghost" size="icon" onClick={() => handleEdit(d)}>
                         <Pencil className="w-4 h-4 text-muted-foreground" />

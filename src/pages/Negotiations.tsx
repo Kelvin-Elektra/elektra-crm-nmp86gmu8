@@ -22,6 +22,15 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import {
   Briefcase,
   MapPin,
   Zap,
@@ -31,6 +40,7 @@ import {
   List as ListIcon,
   Trash2,
   Eye,
+  Pencil,
 } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Link } from 'react-router-dom'
@@ -50,6 +60,9 @@ export default function Negotiations() {
   const [search, setSearch] = useState('')
   const [view, setView] = useState<'list' | 'grid'>('list')
   const [isLoading, setIsLoading] = useState(true)
+  const [renamingNeg, setRenamingNeg] = useState<any | null>(null)
+  const [renameTitle, setRenameTitle] = useState('')
+  const [isSavingTitle, setIsSavingTitle] = useState(false)
 
   const load = async () => {
     try {
@@ -96,6 +109,25 @@ export default function Negotiations() {
 
   useRealtime('negotiations', load)
   useRealtime('pipeline_stages', loadStages)
+
+  const handleRename = async () => {
+    if (!renamingNeg || !renameTitle.trim()) return
+    setIsSavingTitle(true)
+    try {
+      await pb.collection('negotiations').update(renamingNeg.id, { title: renameTitle.trim() })
+      toast({ title: 'Sucesso', description: 'Nome da negociação atualizado.' })
+      setRenamingNeg(null)
+      load()
+    } catch (e) {
+      toast({
+        variant: 'destructive',
+        title: 'Erro',
+        description: 'Não foi possível renomear a negociação.',
+      })
+    } finally {
+      setIsSavingTitle(false)
+    }
+  }
 
   const handleDelete = async (id: string) => {
     try {
@@ -255,6 +287,17 @@ export default function Negotiations() {
                   <TableCell>{neg.avg_consumption ? `${neg.avg_consumption} kWh` : '-'}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Renomear ${neg.title}`}
+                        onClick={() => {
+                          setRenamingNeg(neg)
+                          setRenameTitle(neg.title || '')
+                        }}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
                       <Button variant="ghost" size="icon" asChild>
                         <Link to={`/negociacoes/${neg.id}`}>
                           <Eye className="h-4 w-4" />
@@ -380,6 +423,50 @@ export default function Negotiations() {
         </div>
       )}
       <NewNegotiationDialog open={newNegOpen} onOpenChange={setNewNegOpen} onSuccess={load} />
+
+      <Dialog
+        open={!!renamingNeg}
+        onOpenChange={(open) => {
+          if (!open) setRenamingNeg(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Renomear negociação</DialogTitle>
+            <DialogDescription>Escolha um novo nome para a negociação.</DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              handleRename()
+            }}
+            className="space-y-4"
+          >
+            <div className="space-y-2">
+              <Label htmlFor="negotiation-title">Nome da negociação</Label>
+              <Input
+                id="negotiation-title"
+                value={renameTitle}
+                onChange={(e) => setRenameTitle(e.target.value)}
+                autoFocus
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setRenamingNeg(null)}
+                disabled={isSavingTitle}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={isSavingTitle || !renameTitle.trim()}>
+                Salvar
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
