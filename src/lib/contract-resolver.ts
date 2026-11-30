@@ -1,5 +1,5 @@
 import { resolveSemanticVariableValue } from './semantic-mapper'
-import { getValueByDotNotation } from './dynamic-mapping'
+import { ALL_CRM_FIELDS, getValueByDotNotation } from './dynamic-mapping'
 
 export interface ContractContextData {
   lead?: Record<string, any>
@@ -477,6 +477,9 @@ const DIRECT_CONTRACT_ALIASES: Record<string, string> = {
 
   // Financeiro
   valor_total: 'financial.total_investment',
+  proposta_valor: 'financial.total_investment',
+  valor_da_proposta: 'financial.total_investment',
+  valor_proposta: 'financial.total_investment',
   investimento_total: 'financial.total_investment',
   preco_total: 'financial.total_investment',
   preco: 'financial.total_investment',
@@ -594,8 +597,55 @@ export function resolveSinglePlaceholder(
     }
   }
 
+  // 5. Nome amigável do catálogo (ex.: {{Nome do Cliente}}) -> caminho do catálogo
+  const labelPath = FIELD_LABEL_TO_PATH[normalizeFriendlyName(cleanKey)]
+  if (labelPath) {
+    const val = getValueByDotNotation(context, labelPath)
+    if (val !== undefined && val !== null && val !== '') {
+      const [category, ...rest] = labelPath.split('.')
+      return {
+        resolved: true,
+        value: val,
+        matchType: 'friendly_label',
+        category,
+        field: rest.join('.'),
+      }
+    }
+  }
+
   return { resolved: false, value: undefined }
 }
+
+/**
+ * Mapeamento de nomes amigáveis em português para os caminhos do catálogo,
+ * usado tanto pelo gerador (para aceitar rótulos amigáveis escritos à mão)
+ * quanto pelo menu de variáveis do editor.
+ */
+/** Normaliza um nome amigável para a chave usada em FIELD_LABEL_TO_PATH. */
+function normalizeFriendlyName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+}
+
+export const FIELD_LABEL_TO_PATH: Record<string, string> = (() => {
+  const map: Record<string, string> = {}
+  for (const f of ALL_CRM_FIELDS) {
+    const norm = f.label
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+    if (norm && !map[norm]) map[norm] = f.path
+  }
+  return map
+})()
 
 /**
  * Converte Markdown simples para HTML seguro

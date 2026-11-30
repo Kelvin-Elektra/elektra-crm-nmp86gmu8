@@ -11,7 +11,8 @@ import {
   extractDocxText,
 } from '@/services/contract-templates'
 import pb from '@/lib/pocketbase/client'
-import { CRM_FIELD_SECTIONS, ALL_CRM_FIELDS } from '@/lib/dynamic-mapping'
+import { buildMockContractContext } from '@/lib/contract-variables'
+import { VariableMenu } from '@/components/document-templates/VariableMenu'
 import {
   formatSignerSummary,
   checkboxesToPolicy,
@@ -25,7 +26,10 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion'
 import { Checkbox } from '@/components/ui/checkbox'
-import { extractPlaceholdersFromTemplate, simpleMarkdownToHtml } from '@/lib/contract-resolver'
+import {
+  extractPlaceholdersFromTemplate,
+  resolveContractPlaceholders,
+} from '@/lib/contract-resolver'
 import {
   FileText,
   Plus,
@@ -144,9 +148,6 @@ export function DocumentTemplatesPage() {
   const [ownerEmail, setOwnerEmail] = useState('')
   const [savingOwner, setSavingOwner] = useState(false)
 
-  // Busca e filtro no catálogo lateral de campos dinâmicos
-  const [fieldSearch, setFieldSearch] = useState('')
-  const [activeCatalogTab, setActiveCatalogTab] = useState<string>('all')
   const [editorMode, setEditorMode] = useState<'write' | 'preview'>('write')
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -276,7 +277,8 @@ export function DocumentTemplatesPage() {
       setEditorMode('write')
       toast({
         title: 'Texto extraído com sucesso!',
-        description: 'Agora clique nos campos à direita para inseri-los no seu texto onde desejar.',
+        description:
+          'Agora use o painel de variáveis à direita para inserir os dados no ponto desejado.',
       })
     } catch (err: any) {
       console.error(err)
@@ -441,8 +443,8 @@ export function DocumentTemplatesPage() {
     }, 50)
 
     toast({
-      title: 'Campo inserido!',
-      description: `Campo ${placeholder} adicionado na posição do cursor.`,
+      title: 'Variável inserida!',
+      description: `A variável ${placeholder} foi adicionada na posição do cursor.`,
     })
   }
 
@@ -465,19 +467,11 @@ export function DocumentTemplatesPage() {
     return matchesType && matchesSearch
   })
 
-  // Campos dinâmicos filtrados para o catálogo lateral do editor
-  const filteredFields = ALL_CRM_FIELDS.filter((f) => {
-    const matchesSearch =
-      !fieldSearch.trim() ||
-      f.label.toLowerCase().includes(fieldSearch.toLowerCase()) ||
-      f.path.toLowerCase().includes(fieldSearch.toLowerCase()) ||
-      (f.description || '').toLowerCase().includes(fieldSearch.toLowerCase())
-
-    const matchesSection = activeCatalogTab === 'all' || f.section === activeCatalogTab
-    return matchesSearch && matchesSection
-  })
-
   const detectedPlaceholders = extractPlaceholdersFromTemplate(formData.content)
+
+  // Pré-visualização: cada variável conhecida vira um valor de exemplo (mock) —
+  // nunca dados reais de clientes e nunca o texto bruto {{...}} de variável conhecida.
+  const mockPreview = resolveContractPlaceholders(formData.content, buildMockContractContext())
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -499,7 +493,7 @@ export function DocumentTemplatesPage() {
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             Gerencie os contratos de prestação de serviços e procurações homologatórias da sua
-            empresa. Os campos são preenchidos automaticamente com os dados da negociação.
+            empresa. As variáveis são preenchidas automaticamente com os dados da negociação.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -628,8 +622,8 @@ export function DocumentTemplatesPage() {
                   </div>
 
                   <div className="text-xs text-slate-500 flex items-center justify-between">
-                    <span>Campos automáticos:</span>
-                    <span className="font-semibold text-slate-700">{fieldCount} campos</span>
+                    <span>Variáveis:</span>
+                    <span className="font-semibold text-slate-700">{fieldCount} variáveis</span>
                   </div>
 
                   <div className="flex items-center gap-2 pt-2 border-t">
@@ -741,7 +735,7 @@ export function DocumentTemplatesPage() {
                   Escrever Contrato do Zero
                 </h4>
                 <p className="text-xs text-slate-500 mt-1">
-                  Use o editor visual com catálogo lateral de campos automáticos clicáveis.
+                  Use o editor visual com o painel lateral de variáveis clicáveis.
                 </p>
               </div>
             </button>
@@ -793,8 +787,8 @@ export function DocumentTemplatesPage() {
                   Importar Arquivo Word (.docx)
                 </h4>
                 <p className="text-xs text-slate-500 mt-1">
-                  Extrai o texto original do seu arquivo para o editor, permitindo inserir os campos
-                  automáticos com um clique.
+                  Extrai o texto original do seu arquivo para o editor, permitindo inserir as
+                  variáveis com um clique.
                 </p>
               </div>
             </button>
@@ -986,10 +980,10 @@ export function DocumentTemplatesPage() {
                   <div className="flex items-center justify-between pb-2 mb-2 border-b text-xs text-slate-500">
                     <span>
                       Escreva o texto do seu modelo. Onde desejar que um dado da negociação entre
-                      automaticamente, clique no campo correspondente na coluna da direita.
+                      automaticamente, insira a variável correspondente pelo painel da direita.
                     </span>
                     <span className="font-mono text-slate-700 font-semibold">
-                      {detectedPlaceholders.length} campos detectados
+                      {detectedPlaceholders.length} variáveis no texto
                     </span>
                   </div>
                   <Textarea
@@ -1007,93 +1001,38 @@ export function DocumentTemplatesPage() {
                       {formData.name || 'Sem título'}
                     </h2>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      Pré-visualização do modelo (os campos entre chaves duplas serão substituídos
-                      na negociação).
+                      Valores de exemplo — na negociação real, cada variável é substituída pelos
+                      dados do cliente.
                     </p>
                   </div>
                   <div
                     className="prose prose-sm max-w-none text-slate-800 leading-relaxed"
-                    dangerouslySetInnerHTML={{ __html: simpleMarkdownToHtml(formData.content) }}
+                    dangerouslySetInnerHTML={{ __html: mockPreview.htmlPreview }}
                   />
                 </div>
               )}
             </div>
 
-            {/* Coluna Direita: Catálogo Lateral de Campos Clicáveis */}
+            {/* Coluna Direita: Variáveis disponíveis (menu com busca, nome amigável e exemplo) */}
             <div className="w-80 md:w-96 border-l bg-white flex flex-col overflow-hidden shrink-0">
-              <div className="p-3 border-b bg-slate-50 space-y-2">
+              <div className="p-3 border-b bg-slate-50">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-semibold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-primary" />
-                    Inserir Campo Automático
+                    Inserir Variável
                   </h3>
                   <Badge variant="outline" className="text-[10px]">
                     Clique para inserir
                   </Badge>
                 </div>
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <Input
-                    placeholder="Filtrar campos (ex: cliente, valor, cpf)..."
-                    value={fieldSearch}
-                    onChange={(e) => setFieldSearch(e.target.value)}
-                    className="h-7 text-xs pl-8"
-                  />
-                </div>
               </div>
 
-              {/* Categorias */}
-              <div className="px-2 py-1.5 border-b bg-slate-50/50 flex flex-wrap gap-1 text-[11px]">
-                <button
-                  onClick={() => setActiveCatalogTab('all')}
-                  className={`px-2 py-0.5 rounded ${
-                    activeCatalogTab === 'all'
-                      ? 'bg-primary text-white font-medium'
-                      : 'text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  Todos ({ALL_CRM_FIELDS.length})
-                </button>
-                {CRM_FIELD_SECTIONS.map((sec) => (
-                  <button
-                    key={sec.id}
-                    onClick={() => setActiveCatalogTab(sec.id)}
-                    className={`px-2 py-0.5 rounded ${
-                      activeCatalogTab === sec.id
-                        ? 'bg-primary text-white font-medium'
-                        : 'text-slate-600 hover:bg-slate-200'
-                    }`}
-                  >
-                    {sec.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Lista dos Campos */}
-              <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
-                {filteredFields.map((field) => (
-                  <button
-                    key={field.path}
-                    onClick={() => insertFieldIntoEditor(field.path)}
-                    className="w-full text-left p-2 rounded border border-slate-100 hover:border-primary/40 hover:bg-primary/5 transition-colors group flex items-start justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium text-slate-800 group-hover:text-primary truncate">
-                        {field.label}
-                      </div>
-                      <div className="text-[10px] font-mono text-slate-400 truncate">
-                        {`{{${field.path}}}`}
-                      </div>
-                    </div>
-                    <Plus className="w-3.5 h-3.5 text-slate-400 group-hover:text-primary shrink-0 mt-0.5" />
-                  </button>
-                ))}
-              </div>
+              <VariableMenu onSelect={insertFieldIntoEditor} className="flex-1 min-h-0" />
 
               {/* Dica no rodapé */}
               <div className="p-2.5 border-t bg-slate-50 text-[11px] text-slate-500">
-                Os dados marcados com <code>{'{{nome_do_campo}}'}</code> são substituídos
-                automaticamente na geração do documento para cada cliente.
+                As variáveis <code>{'{{assim}}'}</code> são substituídas automaticamente pelos dados
+                da negociação na geração do documento.
               </div>
             </div>
           </div>

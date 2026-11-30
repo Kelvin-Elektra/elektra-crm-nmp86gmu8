@@ -43,7 +43,10 @@ export function VariableMenu({ onSelect, className }: VariableMenuProps) {
     <div className={cn('flex flex-col overflow-hidden', className)}>
       <div className="border-b p-2">
         <div className="relative">
-          <Search className="text-muted-foreground pointer-events-none absolute left-2.5 top-2.5 h-4 w-4" aria-hidden />
+          <Search
+            className="text-muted-foreground pointer-events-none absolute left-2.5 top-2.5 h-4 w-4"
+            aria-hidden
+          />
           <Input
             ref={inputRef}
             value={query}
@@ -54,15 +57,15 @@ export function VariableMenu({ onSelect, className }: VariableMenuProps) {
                 onSelect(flatMatches[activeIndex].path)
               }
             }}
-            placeholder="Buscar campo…"
-            aria-label="Buscar campo"
+            placeholder="Buscar variável…"
+            aria-label="Buscar variável"
             className="h-8 pl-8 text-sm"
           />
         </div>
       </div>
-      <div className="max-h-72 overflow-y-auto" role="listbox" aria-label="Campos disponíveis">
+      <div className="max-h-72 overflow-y-auto" role="listbox" aria-label="Variáveis disponíveis">
         {grouped.length === 0 && (
-          <p className="text-muted-foreground p-3 text-sm">Nenhum campo encontrado.</p>
+          <p className="text-muted-foreground p-3 text-sm">Nenhuma variável encontrada.</p>
         )}
         {grouped.map((group) => (
           <div key={group.section}>

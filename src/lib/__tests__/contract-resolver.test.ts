@@ -7,6 +7,7 @@ import {
   buildContractContextFromNegotiation,
   ContractContextData,
 } from '../contract-resolver'
+import { buildMockContractContext, CONTRACT_VARIABLES } from '../contract-variables'
 
 describe('contract-resolver', () => {
   const sampleContext: ContractContextData = {
@@ -369,6 +370,37 @@ TESTE QUEBRADO: {{placeholder_fantasma}}
       expect(res.htmlPreview).toContain('<span class="bg-emerald-50')
       expect(res.htmlPreview).not.toContain('&lt;span')
       expect(res.htmlPreview).not.toContain('&lt;/span&gt;')
+    })
+  })
+
+  describe('paridade do catálogo de variáveis com o resolver', () => {
+    it('resolve toda variável do catálogo com o contexto mock (nenhuma fica bruta)', () => {
+      const mockCtx = buildMockContractContext()
+      // Força unknown: [] para a asserção focar no CATÁLOGO, não em tags avulsas
+      const vars = CONTRACT_VARIABLES.map((v) => `{{${v.path}}}`).join(' ')
+      const res = resolveContractPlaceholders(vars, mockCtx)
+      expect(res.unresolvedCount, `não resolvidas: ${res.unresolvedKeys.join(', ')}`).toBe(0)
+      expect(res.resolvedContent).not.toContain('{{')
+    })
+
+    it('resolve o alias legado proposta_valor (modelo padrão de contrato)', () => {
+      const mockCtx = buildMockContractContext()
+      const res = resolveContractPlaceholders('Valor: {{proposta_valor}}', mockCtx)
+      expect(res.unresolvedCount).toBe(0)
+      expect(res.resolvedContent).not.toContain('{{proposta_valor}}')
+    })
+
+    it('resolve rótulos amigáveis escritos à mão ({{Nome do Cliente}})', () => {
+      const mockCtx = buildMockContractContext()
+      const res = resolveContractPlaceholders('Cliente: {{Nome do Cliente / Titular}}', mockCtx)
+      expect(res.unresolvedCount).toBe(0)
+      expect(res.resolvedContent).toContain('Ana Beatriz')
+    })
+
+    it('variável desconhecida continua visível como está', () => {
+      const mockCtx = buildMockContractContext()
+      const res = resolveContractPlaceholders('Texto {{clausula_especial}} mantido.', mockCtx)
+      expect(res.resolvedContent).toContain('{{clausula_especial}}')
     })
   })
 })
