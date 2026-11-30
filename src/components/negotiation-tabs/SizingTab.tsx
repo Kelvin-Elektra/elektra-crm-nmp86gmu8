@@ -20,8 +20,6 @@ import {
   Battery,
   BarChart3,
   Compass,
-  ArrowRight,
-  TrendingUp,
   Sparkles,
   Zap,
   CheckCircle2,
@@ -49,6 +47,13 @@ import {
 } from '@/lib/solar-calculations'
 import { getVoltagesForNetwork } from '@/types/electric-network'
 import { InverterSelectorWithFilter, SelectedInverterItem } from './InverterSelectorWithFilter'
+
+// Normaliza quantidade para comparação canônica (string numérica; vazio → '')
+const normQty = (v: any) => {
+  if (v === '' || v === null || v === undefined) return ''
+  const n = Number(v)
+  return isNaN(n) ? '' : String(n)
+}
 
 export function SizingTab({ neg, reload }: { neg: any; reload: () => void }) {
   const navigate = useNavigate()
@@ -322,51 +327,20 @@ export function SizingTab({ neg, reload }: { neg: any; reload: () => void }) {
   const monthlyGeneration = generationCalcResult.monthlyGeneration
   const estMonthlyGen = generationCalcResult.estMonthlyGen
 
-  const lastSavedGenRef = useRef<number>(Number(sizing?.estimated_monthly_generation) || 0)
-
-  // Salva silenciosamente a geração estimada caso recalculada e estável
-  // Apenas sincroniza campos calculados sem disparar reload que suje o estado local
-  useEffect(() => {
-    const rounded = Math.round(estMonthlyGen)
-    if (rounded > 0 && neg?.id && rounded !== lastSavedGenRef.current) {
-      lastSavedGenRef.current = rounded
-      const actualQty = hasEffectiveFaces ? faceModulesTotal : Number(moduleQty) || 0
-      const finalKitPower =
-        actualQty > 0 && modulePowerW > 0 ? (actualQty * modulePowerW) / 1000 : 0
-
-      // Atualiza os metadados calculados em background sem interferir nas propriedades de dirty state
-      updateNegotiation(neg.id, {
-        sizing: {
-          ...(neg.sizing || {}),
-          estimated_monthly_generation: rounded,
-          monthly_generation: rounded,
-          generation_kwh: rounded,
-          estimated_generation_kwh: rounded,
-          kit_power_kwp: Number(finalKitPower.toFixed(2)),
-          totalPower: Number(finalKitPower.toFixed(2)),
-        },
-      }).catch(() => {})
-    }
-  }, [estMonthlyGen, neg?.id, hasEffectiveFaces, faceModulesTotal, moduleQty, modulePowerW])
-
-  // Filtragem de módulos por distribuidora selecionada
-  const filteredModules = useMemo(() => {
-    if (!selectedDist || selectedDist === 'all') return modules
-    return modules.filter((m) => m.distributor_id === selectedDist)
-  }, [modules, selectedDist])
-
-  // Rastreamento de alterações não salvas
-  // Função para gerar um snapshot canônico dos dados salvos no neg
+  // Rastreamento de alterações não salvas.
+  // O snapshot base fica em STATE (não em ref): mutação de ref não dispara
+  // re-render e o aviso de pendência nunca recalculava — o badge continuava
+  // aceso logo após salvar até a próxima edição.
   const buildCanonicalSnapshot = (sourceSizing: any, sourceNeg: any) => {
     const s = sourceSizing || {}
     const sDist = s.selected_distributor_id || 'all'
     const sModId = s.selected_module_id || ''
-    const sQty = s.module_qty !== undefined && s.module_qty !== null ? s.module_qty.toString() : ''
+    const sQty = s.module_qty === undefined || s.module_qty === null ? '' : normQty(s.module_qty)
 
     let sInvs: SelectedInverterItem[] = []
     if (Array.isArray(s.inverters) && s.inverters.length > 0) {
       sInvs = s.inverters
-        .filter((i: any) => i.id)
+        .filter((i: any) => i.id && Number(i.qty || i.quantity || 1) > 0)
         .map((i: any) => ({
           id: i.id,
           qty: Number(i.qty || i.quantity || 1),
@@ -390,28 +364,40 @@ export function SizingTab({ neg, reload }: { neg: any; reload: () => void }) {
       enableAdditionalLosses: sEnableAddLosses,
       additionalLosses: sAddLosses,
       useRoofFaces: sUseRoofFaces,
-      roofFaces: sUseRoofFaces ? sRoofFaces : [],
+      roofFaces: sUseRoofFaces
+        ? sRoofFaces.map((f: any) => ({
+            orientation: String(f?.orientation || '').trim(),
+            modules: normQty(f?.modules),
+          }))
+        : [],
     })
   }
 
-  const initialSnapshotRef = useRef<string>(buildCanonicalSnapshot(sizing, neg))
+  const [initialSnapshot, setInitialSnapshot] = useState<string>(() =>
+    buildCanonicalSnapshot(sizing, neg),
+  )
 
   // Atualiza o snapshot inicial quando neg muda (ex: reload)
   useEffect(() => {
-    initialSnapshotRef.current = buildCanonicalSnapshot(neg.sizing, neg)
+    setInitialSnapshot(buildCanonicalSnapshot(neg.sizing, neg))
   }, [neg?.id, neg?.updated])
 
   const currentSnapshot = useMemo(() => {
     return JSON.stringify({
       selectedDist,
       selectedModId,
-      moduleQty: hasEffectiveFaces ? faceModulesTotal.toString() : moduleQty,
+      moduleQty: hasEffectiveFaces ? normQty(faceModulesTotal) : normQty(moduleQty),
       selectedInvs: selectedInvs.filter((i) => i.id && i.qty > 0),
       losses,
       enableAdditionalLosses,
       additionalLosses,
       useRoofFaces,
-      roofFaces: hasEffectiveFaces ? roofFaces : [],
+      roofFaces: hasEffectiveFaces
+        ? roofFaces.map((f) => ({
+            orientation: String(f?.orientation || '').trim(),
+            modules: normQty(f?.modules),
+          }))
+        : [],
     })
   }, [
     selectedDist,
@@ -427,10 +413,51 @@ export function SizingTab({ neg, reload }: { neg: any; reload: () => void }) {
     roofFaces,
   ])
 
-  const hasUnsavedChanges = useMemo(() => {
-    if (!initialSnapshotRef.current) return false
-    return initialSnapshotRef.current !== currentSnapshot
-  }, [currentSnapshot])
+  const hasUnsavedChanges = initialSnapshot !== currentSnapshot
+
+  const lastSavedGenRef = useRef<number>(Number(sizing?.estimated_monthly_generation) || 0)
+
+  // Salva silenciosamente a geração estimada caso recalculada e estável
+  // Apenas sincroniza campos calculados sem disparar reload que suje o estado local.
+  // Pulado quando há alterações não salvas: gravar com o sizing antigo faria o
+  // reload reverter edições pendentes e reacender o aviso após o usuário salvar.
+  useEffect(() => {
+    if (hasUnsavedChanges) return
+    const rounded = Math.round(estMonthlyGen)
+    if (rounded > 0 && neg?.id && rounded !== lastSavedGenRef.current) {
+      lastSavedGenRef.current = rounded
+      const actualQty = hasEffectiveFaces ? faceModulesTotal : Number(moduleQty) || 0
+      const finalKitPower =
+        actualQty > 0 && modulePowerW > 0 ? (actualQty * modulePowerW) / 1000 : 0
+
+      // Atualiza os metadados calculados em background sem interferir nas propriedades de dirty state
+      updateNegotiation(neg.id, {
+        sizing: {
+          ...(neg.sizing || {}),
+          estimated_monthly_generation: rounded,
+          monthly_generation: rounded,
+          generation_kwh: rounded,
+          estimated_generation_kwh: rounded,
+          kit_power_kwp: Number(finalKitPower.toFixed(2)),
+          totalPower: Number(finalKitPower.toFixed(2)),
+        },
+      }).catch(() => {})
+    }
+  }, [
+    estMonthlyGen,
+    neg?.id,
+    hasUnsavedChanges,
+    hasEffectiveFaces,
+    faceModulesTotal,
+    moduleQty,
+    modulePowerW,
+  ])
+
+  // Filtragem de módulos por distribuidora selecionada
+  const filteredModules = useMemo(() => {
+    if (!selectedDist || selectedDist === 'all') return modules
+    return modules.filter((m) => m.distributor_id === selectedDist)
+  }, [modules, selectedDist])
 
   // 6. Ação principal: Salvar dimensionamento completo
   const handleSaveAll = async () => {
@@ -487,7 +514,8 @@ export function SizingTab({ neg, reload }: { neg: any; reload: () => void }) {
         roof_faces_data: hasEffectiveFaces ? roofFaces : [],
       })
 
-      initialSnapshotRef.current = currentSnapshot
+      // Limpa imediatamente o aviso de pendência (estado, não ref)
+      setInitialSnapshot(currentSnapshot)
 
       toast({
         title: 'Dimensionamento salvo com sucesso',
@@ -1088,31 +1116,6 @@ export function SizingTab({ neg, reload }: { neg: any; reload: () => void }) {
             </div>
           </CardContent>
         )}
-      </Card>
-
-      {/* Atalho para a página da Proposta - Aba Financeiro */}
-      <Card className="border-primary/30 bg-gradient-to-r from-primary/5 via-primary/[0.02] to-transparent">
-        <CardContent className="p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <TrendingUp className="w-5 h-5 text-emerald-600" />
-              <h3 className="font-semibold text-base text-foreground">
-                Análise Financeira e Retorno do Investimento
-              </h3>
-            </div>
-            <p className="text-sm text-muted-foreground max-w-2xl">
-              Os índices financeiros (TIR anual, Múltiplo do Investimento, Payback e projeção de 25
-              anos com cronologia do Fio B e reajuste por concessionária) são gerados
-              automaticamente na aba dedicada dentro da proposta.
-            </p>
-          </div>
-          <Button
-            onClick={() => navigate(`/negociacoes/${neg.id}/proposta?tab=financeiro`)}
-            className="gap-2 shrink-0"
-          >
-            Ver Análise Financeira <ArrowRight className="w-4 h-4" />
-          </Button>
-        </CardContent>
       </Card>
 
       {/* Barra Fixa Sticky no Rodapé com os botões flutuantes quando há alterações não salvas */}
