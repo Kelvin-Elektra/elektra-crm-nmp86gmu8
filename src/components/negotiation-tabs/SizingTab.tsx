@@ -377,8 +377,15 @@ export function SizingTab({ neg, reload }: { neg: any; reload: () => void }) {
     buildCanonicalSnapshot(sizing, neg),
   )
 
-  // Atualiza o snapshot inicial quando neg muda (ex: reload)
+  // Atualiza o snapshot inicial quando neg muda (ex: reload).
+  // Ignora eventos realtime provenientes DESTE componente (nosso próprio save),
+  // para não piscar o botão de salvar.
+  const skipSnapshotSyncRef = useRef(false)
   useEffect(() => {
+    if (skipSnapshotSyncRef.current) {
+      skipSnapshotSyncRef.current = false
+      return
+    }
     setInitialSnapshot(buildCanonicalSnapshot(neg.sizing, neg))
   }, [neg?.id, neg?.updated])
 
@@ -414,44 +421,6 @@ export function SizingTab({ neg, reload }: { neg: any; reload: () => void }) {
   ])
 
   const hasUnsavedChanges = initialSnapshot !== currentSnapshot
-
-  const lastSavedGenRef = useRef<number>(Number(sizing?.estimated_monthly_generation) || 0)
-
-  // Salva silenciosamente a geração estimada caso recalculada e estável
-  // Apenas sincroniza campos calculados sem disparar reload que suje o estado local.
-  // Pulado quando há alterações não salvas: gravar com o sizing antigo faria o
-  // reload reverter edições pendentes e reacender o aviso após o usuário salvar.
-  useEffect(() => {
-    if (hasUnsavedChanges) return
-    const rounded = Math.round(estMonthlyGen)
-    if (rounded > 0 && neg?.id && rounded !== lastSavedGenRef.current) {
-      lastSavedGenRef.current = rounded
-      const actualQty = hasEffectiveFaces ? faceModulesTotal : Number(moduleQty) || 0
-      const finalKitPower =
-        actualQty > 0 && modulePowerW > 0 ? (actualQty * modulePowerW) / 1000 : 0
-
-      // Atualiza os metadados calculados em background sem interferir nas propriedades de dirty state
-      updateNegotiation(neg.id, {
-        sizing: {
-          ...(neg.sizing || {}),
-          estimated_monthly_generation: rounded,
-          monthly_generation: rounded,
-          generation_kwh: rounded,
-          estimated_generation_kwh: rounded,
-          kit_power_kwp: Number(finalKitPower.toFixed(2)),
-          totalPower: Number(finalKitPower.toFixed(2)),
-        },
-      }).catch(() => {})
-    }
-  }, [
-    estMonthlyGen,
-    neg?.id,
-    hasUnsavedChanges,
-    hasEffectiveFaces,
-    faceModulesTotal,
-    moduleQty,
-    modulePowerW,
-  ])
 
   // Filtragem de módulos por distribuidora selecionada
   const filteredModules = useMemo(() => {
@@ -514,8 +483,10 @@ export function SizingTab({ neg, reload }: { neg: any; reload: () => void }) {
         roof_faces_data: hasEffectiveFaces ? roofFaces : [],
       })
 
-      // Limpa imediatamente o aviso de pendência (estado, não ref)
+      // Estado local vira a nova base "salva"; o realtime vai tocar de novo com
+      // o registro do servidor (idêntico), então o skip flag evita o flicker.
       setInitialSnapshot(currentSnapshot)
+      skipSnapshotSyncRef.current = true
 
       toast({
         title: 'Dimensionamento salvo com sucesso',
@@ -538,41 +509,17 @@ export function SizingTab({ neg, reload }: { neg: any; reload: () => void }) {
   const coverageRatio = avgConsumption > 0 ? Math.round((estMonthlyGen / avgConsumption) * 100) : 0
 
   return (
-    <div className="space-y-6 pb-24">
-      {/* Barra de Ações do Topo */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-card border rounded-xl p-4 shadow-sm">
-        <div>
-          <h2 className="text-xl font-bold flex items-center gap-2">
-            <Sun className="w-5 h-5 text-amber-500" />
-            Dimensionamento do Sistema Fotovoltaico
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Escolha o módulo para recomendação imediata, configure os inversores com verificação de
-            tensão e acompanhe a geração estimada.
-          </p>
-        </div>
-        <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-          {hasUnsavedChanges && (
-            <Badge
-              variant="outline"
-              className="text-xs border-amber-500/50 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-300"
-            >
-              ● Alterações não salvas
-            </Badge>
-          )}
-          <Button
-            onClick={handleSaveAll}
-            disabled={saving}
-            className={`gap-2 font-medium w-full sm:w-auto ${
-              hasUnsavedChanges
-                ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-md'
-                : 'bg-primary'
-            }`}
-          >
-            <Save className="w-4 h-4" />
-            {saving ? 'Salvando...' : 'Salvar Dimensionamento'}
-          </Button>
-        </div>
+    <div className="space-y-6">
+      {/* Cabeçalho da aba (sem botão de salvar — o único fica fixo no rodapé) */}
+      <div className="bg-card border rounded-xl p-4 shadow-sm">
+        <h2 className="text-xl font-bold flex items-center gap-2">
+          <Sun className="w-5 h-5 text-amber-500" />
+          Dimensionamento do Sistema Fotovoltaico
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          Escolha o módulo para recomendação imediata, configure os inversores com verificação de
+          tensão e acompanhe a geração estimada.
+        </p>
       </div>
 
       {/* SEÇÃO 1: MÓDULOS FOTOVOLTAICOS (Regra 1 e 2) */}
@@ -1118,33 +1065,29 @@ export function SizingTab({ neg, reload }: { neg: any; reload: () => void }) {
         )}
       </Card>
 
-      {/* Barra Fixa Sticky no Rodapé com os botões flutuantes quando há alterações não salvas */}
-      {hasUnsavedChanges && (
-        <div className="fixed bottom-4 right-4 md:right-8 z-40 animate-in slide-in-from-bottom-3 duration-200 pointer-events-none">
-          <div className="pointer-events-auto bg-slate-900/95 text-white rounded-xl p-2.5 px-3 shadow-2xl border border-amber-500/50 flex items-center gap-2 backdrop-blur-md">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                reload()
-              }}
-              disabled={saving}
-              className="text-xs text-slate-300 border-slate-700 hover:bg-slate-800 hover:text-white h-9"
-            >
-              Descartar
-            </Button>
-            <Button
-              onClick={handleSaveAll}
-              disabled={saving}
-              size="sm"
-              className="gap-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 h-9 shadow-md"
-            >
-              <Save className="w-4 h-4" />
-              {saving ? 'Salvando...' : 'Salvar Alterações'}
-            </Button>
-          </div>
+      {/* ÚNICO botão de salvar: barra fixa sticky no fim da área de edição,
+          sempre visível. Estado pendente = destaque; sem pendência = esmaecido. */}
+      <div className="sticky bottom-0 z-20 -mx-1 mt-6 rounded-b-xl border-t bg-background/95 px-2 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur-sm">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-muted-foreground">
+            {hasUnsavedChanges
+              ? 'Há alterações não salvas no dimensionamento.'
+              : 'Todas as alterações do dimensionamento estão salvas.'}
+          </p>
+          <Button
+            onClick={handleSaveAll}
+            disabled={saving || !hasUnsavedChanges}
+            className={`gap-2 shrink-0 ${
+              hasUnsavedChanges
+                ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-md'
+                : 'opacity-60'
+            }`}
+          >
+            <Save className="w-4 h-4" />
+            {saving ? 'Salvando...' : hasUnsavedChanges ? 'Salvar dimensionamento' : 'Tudo salvo'}
+          </Button>
         </div>
-      )}
+      </div>
     </div>
   )
 }
