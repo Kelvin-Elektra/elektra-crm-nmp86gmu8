@@ -38,6 +38,10 @@ import {
   calculateInverterMatchSummary,
   extractInverterVoltages,
 } from '@/lib/solar-calculations'
+import {
+  checkInverterGridTypeMatch,
+  normalizeNetworkTypeForMatch,
+} from '@/lib/inverter-grid-compatibility'
 
 export interface SelectedInverterItem {
   id: string
@@ -88,11 +92,19 @@ export function InverterSelectorWithFilter({
   }, [distributors])
 
   // Ao abrir o seletor, a distribuidora dos módulos vem pré-selecionada (editável)
+  // e o filtro de tipo de rede vem preenchido com o tipo de rede da negociação,
+  // para mostrar primeiro os inversores compatíveis nesse sentido (editável).
   useEffect(() => {
     if (modalOpen) {
       setDistFilter(selectedDistributorId || 'all')
+      const net = normalizeNetworkTypeForMatch(gridVoltages.networkType)
+      // Bifásico foi retirado das opções: mono/bi/rural apontam para inversores monofásicos
+      if (net === 'trifásico') setSelectedTypeFilter('trifásico')
+      else if (net === 'monofásico' || net === 'bifásico' || net === 'monofásico rural')
+        setSelectedTypeFilter('monofásico')
+      else setSelectedTypeFilter('all')
     }
-  }, [modalOpen, selectedDistributorId])
+  }, [modalOpen, selectedDistributorId, gridVoltages.networkType])
 
   // Inversores filtrados pela distribuidora escolhida no seletor
   const scopedInverters = useMemo(() => {
@@ -106,10 +118,12 @@ export function InverterSelectorWithFilter({
   const enrichedInverters = useMemo(() => {
     return scopedInverters.map((inv) => {
       const compatibility = checkInverterVoltageCompatibility(inv, gridVoltages)
+      const gridTypeMatch = checkInverterGridTypeMatch(inv.type, gridVoltages.networkType)
       const voltages = extractInverterVoltages(inv)
       return {
         ...inv,
         compatibility,
+        gridTypeMatch,
         extractedVoltages: voltages,
       }
     })
@@ -117,59 +131,68 @@ export function InverterSelectorWithFilter({
 
   // Filtros combinados do seletor
   const filteredInverters = useMemo(() => {
-    return enrichedInverters
-      .filter((inv) => {
-        // Busca por nome, marca ou modelo
-        if (search.trim()) {
-          const q = search.toLowerCase()
-          const matchName = String(inv.name || '')
-            .toLowerCase()
-            .includes(q)
-          const matchBrand = String(inv.brand || '')
-            .toLowerCase()
-            .includes(q)
-          if (!matchName && !matchBrand) return false
-        }
+    return (
+      enrichedInverters
+        .filter((inv) => {
+          // Busca por nome, marca ou modelo
+          if (search.trim()) {
+            const q = search.toLowerCase()
+            const matchName = String(inv.name || '')
+              .toLowerCase()
+              .includes(q)
+            const matchBrand = String(inv.brand || '')
+              .toLowerCase()
+              .includes(q)
+            if (!matchName && !matchBrand) return false
+          }
 
-        // Filtro de tensão nominal
-        if (selectedVoltageFilter !== 'all') {
-          if (!inv.extractedVoltages.includes(selectedVoltageFilter)) {
+          // Filtro de tensão nominal
+          if (selectedVoltageFilter !== 'all') {
+            if (!inv.extractedVoltages.includes(selectedVoltageFilter)) {
+              return false
+            }
+          }
+
+          // Filtro por tipo (Monofásico, Trifásico)
+          if (selectedTypeFilter !== 'all') {
+            const invType = String(inv.type || '').toLowerCase()
+            if (!invType.includes(selectedTypeFilter.toLowerCase())) {
+              return false
+            }
+          }
+
+          // Filtro por potência mínima
+          if (powerMin !== '') {
+            const pMin = parseFloat(powerMin)
+            if (!isNaN(pMin) && (Number(inv.power) || 0) < pMin) {
+              return false
+            }
+          }
+
+          // Filtro por potência máxima
+          if (powerMax !== '') {
+            const pMax = parseFloat(powerMax)
+            if (!isNaN(pMax) && (Number(inv.power) || 0) > pMax) {
+              return false
+            }
+          }
+
+          // Filtro opcional: mostrar apenas compatíveis
+          if (onlyCompatible && !inv.compatibility.isCompatible) {
             return false
           }
-        }
 
-        // Filtro por tipo (Monofásico, Trifásico etc.)
-        if (selectedTypeFilter !== 'all') {
-          const invType = String(inv.type || '').toLowerCase()
-          if (!invType.includes(selectedTypeFilter.toLowerCase())) {
-            return false
-          }
-        }
-
-        // Filtro por potência mínima
-        if (powerMin !== '') {
-          const pMin = parseFloat(powerMin)
-          if (!isNaN(pMin) && (Number(inv.power) || 0) < pMin) {
-            return false
-          }
-        }
-
-        // Filtro por potência máxima
-        if (powerMax !== '') {
-          const pMax = parseFloat(powerMax)
-          if (!isNaN(pMax) && (Number(inv.power) || 0) > pMax) {
-            return false
-          }
-        }
-
-        // Filtro opcional: mostrar apenas compatíveis
-        if (onlyCompatible && !inv.compatibility.isCompatible) {
-          return false
-        }
-
-        return true
-      })
-      .sort((a, b) => (Number(a.power) || 0) - (Number(b.power) || 0))
+          return true
+        })
+        // Ordenação: compatíveis com o tipo de rede primeiro; dentro de cada
+        // grupo, mantém a ordem crescente de potência já existente.
+        .sort((a, b) => {
+          const aRec = a.gridTypeMatch.isRecommended ? 0 : 1
+          const bRec = b.gridTypeMatch.isRecommended ? 0 : 1
+          if (aRec !== bRec) return aRec - bRec
+          return (Number(a.power) || 0) - (Number(b.power) || 0)
+        })
+    )
   }, [
     enrichedInverters,
     search,
@@ -192,6 +215,7 @@ export function InverterSelectorWithFilter({
         brand: invData?.brand || '',
         name: invData?.name || '',
         compatibility: checkInverterVoltageCompatibility(invData, gridVoltages),
+        gridTypeMatch: checkInverterGridTypeMatch(invData?.type, gridVoltages.networkType),
       }
     })
   }, [selectedInverters, inverters, gridVoltages])
@@ -416,7 +440,7 @@ export function InverterSelectorWithFilter({
                     </Select>
                   </div>
 
-                  {/* Filtro por Tipo */}
+                  {/* Filtro por Tipo (pré-preenchido com o tipo de rede da negociação; editável) */}
                   <div>
                     <Select value={selectedTypeFilter} onValueChange={setSelectedTypeFilter}>
                       <SelectTrigger className="h-9">
@@ -426,7 +450,6 @@ export function InverterSelectorWithFilter({
                         <SelectItem value="all">Todos os tipos</SelectItem>
                         <SelectItem value="monofásico">Monofásico</SelectItem>
                         <SelectItem value="trifásico">Trifásico</SelectItem>
-                        <SelectItem value="bifásico">Bifásico</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -499,6 +522,7 @@ export function InverterSelectorWithFilter({
                 ) : (
                   filteredInverters.map((inv) => {
                     const isComp = inv.compatibility.isCompatible
+                    const isRecommended = inv.gridTypeMatch.isRecommended
                     const isAlreadySelected = selectedInverters.some((si) => si.id === inv.id)
                     const distName = distMap.get(inv.distributor_id) || ''
 
@@ -506,11 +530,13 @@ export function InverterSelectorWithFilter({
                       <div
                         key={inv.id}
                         className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg border transition-colors ${
-                          !isComp
+                          !isRecommended
                             ? 'bg-amber-500/5 border-amber-500/30'
-                            : isAlreadySelected
-                              ? 'bg-primary/5 border-primary/40'
-                              : 'bg-card hover:bg-muted/30 border-border/60'
+                            : !isComp
+                              ? 'bg-amber-500/5 border-amber-500/30'
+                              : isAlreadySelected
+                                ? 'bg-primary/5 border-primary/40'
+                                : 'bg-card hover:bg-muted/30 border-border/60'
                         }`}
                       >
                         <div className="space-y-1 flex-1">
@@ -535,6 +561,17 @@ export function InverterSelectorWithFilter({
                               >
                                 <AlertTriangle className="w-3 h-3" />
                                 Indisponível
+                              </Badge>
+                            )}
+
+                            {/* Sinalização de tipo de rede (não bloqueia seleção) */}
+                            {!isRecommended && (
+                              <Badge
+                                variant="outline"
+                                className="text-[11px] border-amber-500/50 text-amber-700 dark:text-amber-400 bg-amber-500/10 gap-1"
+                              >
+                                <AlertTriangle className="w-3 h-3" />
+                                Não recomendado para esta rede
                               </Badge>
                             )}
 
@@ -619,11 +656,14 @@ export function InverterSelectorWithFilter({
           <div className="space-y-2">
             {selectedInvertersData.map((item) => {
               const isComp = item.compatibility.isCompatible
+              const isRecommended = item.gridTypeMatch.isRecommended
               return (
                 <div
                   key={item.id}
                   className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg border ${
-                    !isComp ? 'bg-amber-500/5 border-amber-500/30' : 'bg-card border-border/70'
+                    !isRecommended || !isComp
+                      ? 'bg-amber-500/5 border-amber-500/30'
+                      : 'bg-card border-border/70'
                   }`}
                 >
                   <div className="space-y-1">
@@ -646,6 +686,17 @@ export function InverterSelectorWithFilter({
                         >
                           <AlertTriangle className="w-3 h-3" />
                           Indisponível
+                        </Badge>
+                      )}
+
+                      {/* Sinalização de tipo de rede (não bloqueia) */}
+                      {!isRecommended && (
+                        <Badge
+                          variant="outline"
+                          className="text-[11px] border-amber-500/50 text-amber-700 dark:text-amber-400 bg-amber-500/10 gap-1"
+                        >
+                          <AlertTriangle className="w-3 h-3" />
+                          Não recomendado para esta rede
                         </Badge>
                       )}
 

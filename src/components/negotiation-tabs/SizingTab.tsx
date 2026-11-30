@@ -276,6 +276,8 @@ export function SizingTab({ neg, reload }: { neg: any; reload: () => void }) {
 
   // Tensões da Concessionária para compatibilidade (Regra 5)
   const gridVoltages = useMemo(() => {
+    // networkType alimenta o filtro de tipo de rede do seletor de inversores
+    // e a sinalização "Não recomendado para esta rede"
     const utilRec = utilities.find((u) => u.id === (neg.utility_id || sizing.utility_id))
     const netType = sizing.network_type || ''
 
