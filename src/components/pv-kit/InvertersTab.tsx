@@ -50,18 +50,46 @@ export function InvertersTab() {
   const [form, setForm] = useState(initialForm)
 
   const handleNumberChange = (field: string, value: string) => {
-    let clean = value.replace(/[^0-9,]/g, '')
-    const parts = clean.split(',')
-    if (parts.length > 2) {
-      clean = parts[0] + ',' + parts.slice(1).join('')
+    // Aceita vírgula e ponto como separador decimal ("7,5" e "7.5" = 7,5)
+    let clean = value.replace(/[^0-9.,]/g, '')
+    const lastComma = clean.lastIndexOf(',')
+    const lastDot = clean.lastIndexOf('.')
+    if (lastComma !== -1 && lastDot !== -1) {
+      // Com os dois separadores, o último digitado é o decimal e o outro é de milhar
+      clean = lastComma > lastDot ? clean.replace(/\./g, '') : clean.replace(/,/g, '')
+    }
+    // Mantém no máximo um separador (o último vence); os anteriores eram de milhar
+    const seps = clean.match(/[.,]/g)
+    if (seps && seps.length > 1) {
+      const lastSepPos = clean.lastIndexOf(seps[seps.length - 1])
+      clean = clean.slice(0, lastSepPos).replace(/[.,]/g, '') + clean.slice(lastSepPos)
     }
     setForm({ ...form, [field]: clean })
   }
 
-  const parseNumber = (val: string) => {
-    if (!val || val.trim() === '') return 0
-    return Number(val.replace(/\./g, '').replace(',', '.')) || 0
+  const parseNumber = (val: string | number | null | undefined) => {
+    if (val === null || val === undefined) return 0
+    let v = String(val).trim()
+    if (v === '') return 0
+    const lastComma = v.lastIndexOf(',')
+    const lastDot = v.lastIndexOf('.')
+    if (lastComma !== -1 && lastDot !== -1) {
+      // O separador mais à direita é o decimal; o outro é de milhar
+      if (lastComma > lastDot) v = v.replace(/\./g, '').replace(',', '.')
+      else v = v.replace(/,/g, '')
+    } else if (lastComma !== -1) {
+      const parts = v.split(',')
+      // Uma vírgula é decimal ("3850,00"); várias são de milhar
+      v = parts.length === 2 ? parts[0] + '.' + parts[1] : parts.join('')
+    } else if (lastDot !== -1) {
+      const parts = v.split('.')
+      // Um único ponto é decimal ("7.5"); vários são de milhar ("1.250.000")
+      if (parts.length > 2) v = parts.join('')
+    }
+    const n = Number(v)
+    return isNaN(n) ? 0 : n
   }
+
   const formatNumber = (val: number | string | null | undefined) =>
     val !== null && val !== undefined ? val.toString().replace('.', ',') : ''
 
@@ -371,6 +399,7 @@ export function InvertersTab() {
             <Input
               required
               type="text"
+              inputMode="decimal"
               value={form.power}
               onChange={(e) => handleNumberChange('power', e.target.value)}
               className="bg-background"
@@ -434,6 +463,7 @@ export function InvertersTab() {
             <Input
               required
               type="text"
+              inputMode="decimal"
               value={form.overload}
               onChange={(e) => handleNumberChange('overload', e.target.value)}
               className="bg-background"
@@ -444,6 +474,7 @@ export function InvertersTab() {
             <Input
               required
               type="text"
+              inputMode="decimal"
               value={form.mppt}
               onChange={(e) => handleNumberChange('mppt', e.target.value)}
               className="bg-background"
@@ -474,6 +505,7 @@ export function InvertersTab() {
               </span>
               <Input
                 type="text"
+                inputMode="decimal"
                 value={form.price}
                 onChange={(e) => handleNumberChange('price', e.target.value)}
                 className="pl-9 bg-background"

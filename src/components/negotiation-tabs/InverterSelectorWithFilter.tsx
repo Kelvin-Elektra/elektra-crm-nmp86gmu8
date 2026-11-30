@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -73,6 +73,7 @@ export function InverterSelectorWithFilter({
 }: InverterSelectorWithFilterProps) {
   const [modalOpen, setModalOpen] = useState(false)
   const [search, setSearch] = useState('')
+  const [distFilter, setDistFilter] = useState<string>(selectedDistributorId || 'all')
   const [selectedVoltageFilter, setSelectedVoltageFilter] = useState<string>('all')
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>('all')
   const [powerMin, setPowerMin] = useState<string>('')
@@ -86,13 +87,20 @@ export function InverterSelectorWithFilter({
     return map
   }, [distributors])
 
-  // Inversores filtrados pela distribuidora se estiver selecionada
+  // Ao abrir o seletor, a distribuidora dos módulos vem pré-selecionada (editável)
+  useEffect(() => {
+    if (modalOpen) {
+      setDistFilter(selectedDistributorId || 'all')
+    }
+  }, [modalOpen, selectedDistributorId])
+
+  // Inversores filtrados pela distribuidora escolhida no seletor
   const scopedInverters = useMemo(() => {
-    if (!selectedDistributorId || selectedDistributorId === 'none') {
+    if (!distFilter || distFilter === 'all' || distFilter === 'none') {
       return inverters
     }
-    return inverters.filter((inv) => inv.distributor_id === selectedDistributorId)
-  }, [inverters, selectedDistributorId])
+    return inverters.filter((inv) => inv.distributor_id === distFilter)
+  }, [inverters, distFilter])
 
   // Lista enriquecida com cálculo de compatibilidade de tensão
   const enrichedInverters = useMemo(() => {
@@ -109,57 +117,59 @@ export function InverterSelectorWithFilter({
 
   // Filtros combinados do seletor
   const filteredInverters = useMemo(() => {
-    return enrichedInverters.filter((inv) => {
-      // Busca por nome, marca ou modelo
-      if (search.trim()) {
-        const q = search.toLowerCase()
-        const matchName = String(inv.name || '')
-          .toLowerCase()
-          .includes(q)
-        const matchBrand = String(inv.brand || '')
-          .toLowerCase()
-          .includes(q)
-        if (!matchName && !matchBrand) return false
-      }
+    return enrichedInverters
+      .filter((inv) => {
+        // Busca por nome, marca ou modelo
+        if (search.trim()) {
+          const q = search.toLowerCase()
+          const matchName = String(inv.name || '')
+            .toLowerCase()
+            .includes(q)
+          const matchBrand = String(inv.brand || '')
+            .toLowerCase()
+            .includes(q)
+          if (!matchName && !matchBrand) return false
+        }
 
-      // Filtro de tensão nominal
-      if (selectedVoltageFilter !== 'all') {
-        if (!inv.extractedVoltages.includes(selectedVoltageFilter)) {
+        // Filtro de tensão nominal
+        if (selectedVoltageFilter !== 'all') {
+          if (!inv.extractedVoltages.includes(selectedVoltageFilter)) {
+            return false
+          }
+        }
+
+        // Filtro por tipo (Monofásico, Trifásico etc.)
+        if (selectedTypeFilter !== 'all') {
+          const invType = String(inv.type || '').toLowerCase()
+          if (!invType.includes(selectedTypeFilter.toLowerCase())) {
+            return false
+          }
+        }
+
+        // Filtro por potência mínima
+        if (powerMin !== '') {
+          const pMin = parseFloat(powerMin)
+          if (!isNaN(pMin) && (Number(inv.power) || 0) < pMin) {
+            return false
+          }
+        }
+
+        // Filtro por potência máxima
+        if (powerMax !== '') {
+          const pMax = parseFloat(powerMax)
+          if (!isNaN(pMax) && (Number(inv.power) || 0) > pMax) {
+            return false
+          }
+        }
+
+        // Filtro opcional: mostrar apenas compatíveis
+        if (onlyCompatible && !inv.compatibility.isCompatible) {
           return false
         }
-      }
 
-      // Filtro por tipo (Monofásico, Trifásico etc.)
-      if (selectedTypeFilter !== 'all') {
-        const invType = String(inv.type || '').toLowerCase()
-        if (!invType.includes(selectedTypeFilter.toLowerCase())) {
-          return false
-        }
-      }
-
-      // Filtro por potência mínima
-      if (powerMin !== '') {
-        const pMin = parseFloat(powerMin)
-        if (!isNaN(pMin) && (Number(inv.power) || 0) < pMin) {
-          return false
-        }
-      }
-
-      // Filtro por potência máxima
-      if (powerMax !== '') {
-        const pMax = parseFloat(powerMax)
-        if (!isNaN(pMax) && (Number(inv.power) || 0) > pMax) {
-          return false
-        }
-      }
-
-      // Filtro opcional: mostrar apenas compatíveis
-      if (onlyCompatible && !inv.compatibility.isCompatible) {
-        return false
-      }
-
-      return true
-    })
+        return true
+      })
+      .sort((a, b) => (Number(a.power) || 0) - (Number(b.power) || 0))
   }, [
     enrichedInverters,
     search,
@@ -227,6 +237,7 @@ export function InverterSelectorWithFilter({
   // Limpar filtros de busca
   const handleClearFilters = () => {
     setSearch('')
+    setDistFilter('all')
     setSelectedVoltageFilter('all')
     setSelectedTypeFilter('all')
     setPowerMin('')
@@ -236,11 +247,18 @@ export function InverterSelectorWithFilter({
 
   const hasActiveFilters =
     search !== '' ||
+    distFilter !== 'all' ||
     selectedVoltageFilter !== 'all' ||
     selectedTypeFilter !== 'all' ||
     powerMin !== '' ||
     powerMax !== '' ||
     onlyCompatible
+
+  // Aviso quando o filtro de distribuidora diverge da distribuidora dos módulos
+  const modulesDistName = selectedDistributorId ? distMap.get(selectedDistributorId) : null
+  const filterDistName = distFilter !== 'all' ? distMap.get(distFilter) : null
+  const distMismatch =
+    Boolean(selectedDistributorId) && distFilter !== 'all' && distFilter !== selectedDistributorId
 
   return (
     <div className="space-y-4">
@@ -353,7 +371,7 @@ export function InverterSelectorWithFilter({
 
               {/* Barra de Filtros */}
               <div className="space-y-3 py-2 border-y my-2">
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
                   <div className="relative sm:col-span-2">
                     <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                     <Input
@@ -362,6 +380,23 @@ export function InverterSelectorWithFilter({
                       onChange={(e) => setSearch(e.target.value)}
                       className="pl-9 h-9"
                     />
+                  </div>
+
+                  {/* Filtro por Distribuidora (pré-selecionada com a dos módulos) */}
+                  <div>
+                    <Select value={distFilter} onValueChange={setDistFilter}>
+                      <SelectTrigger className="h-9">
+                        <SelectValue placeholder="Distribuidora" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Todas as distribuidoras</SelectItem>
+                        {distributors.map((d) => (
+                          <SelectItem key={d.id} value={d.id}>
+                            {d.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
 
                   {/* Filtro por Tensão Nominal */}
@@ -442,6 +477,18 @@ export function InverterSelectorWithFilter({
                   )}
                 </div>
               </div>
+
+              {/* Aviso de divergência entre distribuidora dos módulos e do filtro */}
+              {distMismatch && (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    Os módulos desta negociação são da distribuidora{' '}
+                    <strong>{modulesDistName}</strong>, mas os inversores estão sendo filtrados na
+                    distribuidora <strong>{filterDistName}</strong>.
+                  </span>
+                </div>
+              )}
 
               {/* Lista com Scroll dos Inversores */}
               <div className="flex-1 overflow-y-auto space-y-2 pr-1 min-h-[280px] max-h-[380px]">
