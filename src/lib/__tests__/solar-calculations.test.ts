@@ -642,7 +642,7 @@ describe('solar-calculations', () => {
         item: 'DAH Solar DHM-T72X10/FS(BB) 555W',
         specification: '555W',
         quantity: '15',
-        warranty: '25 anos',
+        warranty: '25 anos — garantia de fabricação',
       })
 
       // 2. Inversor
@@ -650,7 +650,7 @@ describe('solar-calculations', () => {
         item: 'Huawei SUN2000-8KTL-M1',
         specification: '8 kW · 220V',
         quantity: '1',
-        warranty: '10 anos',
+        warranty: '10 anos — garantia de fabricação',
       })
 
       // 3. Insumos (garantia "-")
@@ -689,7 +689,7 @@ describe('solar-calculations', () => {
       expect(equipments).toHaveLength(2)
       expect(equipments[0].item).toBe('Canadian Painel 550W')
       expect(equipments[0].quantity).toBe('10')
-      expect(equipments[0].warranty).toBe('25 anos') // fallback padrão
+      expect(equipments[0].warranty).toBe('25 anos — garantia de fabricação') // fallback padrão
       expect(equipments[0].specification).toBe('550W')
 
       expect(equipments[1].item).toBe('Conector MC4')

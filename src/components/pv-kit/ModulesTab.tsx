@@ -18,6 +18,17 @@ import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CatalogCsvImportDialog, CatalogImportConfig } from '@/components/CatalogCsvImportDialog'
 
+/** Converte o valor digitado/importado da garantia linear em inteiro % (25 anos). */
+function parseLinear25y(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null
+  const m = String(v)
+    .replace(',', '.')
+    .match(/\d+(\.\d+)?/)
+  if (!m) return null
+  const n = Math.round(parseFloat(m[0]))
+  return n > 0 && n <= 100 ? n : null
+}
+
 export function ModulesTab() {
   const { user } = useAuth()
   const { toast } = useToast()
@@ -40,7 +51,7 @@ export function ModulesTab() {
     price: '',
     warranty: '',
     warranty_manufacturing: '',
-    warranty_linear: '',
+    warranty_linear_25y: '',
     annual_degradation: '',
     notes: '',
     available: true,
@@ -72,7 +83,8 @@ export function ModulesTab() {
     const mfgText =
       mfgNum !== null && !isNaN(mfgNum) ? `${mfgNum} anos` : form.warranty_manufacturing.trim()
 
-    const linearText = form.warranty_linear.trim()
+    const linearPct = parseLinear25y(form.warranty_linear_25y)
+    const linearText = linearPct ? `${linearPct}% em 25 anos` : ''
 
     // Composição consolidada amigável para templates e retrocompatibilidade
     const consolidatedWarranty =
@@ -91,7 +103,7 @@ export function ModulesTab() {
       width: form.width ? Number(form.width.replace(',', '.')) : null,
       warranty: consolidatedWarranty,
       warranty_manufacturing: mfgText,
-      warranty_linear: linearText,
+      warranty_linear_25y: linearPct,
       annual_degradation: form.annual_degradation
         ? Number(form.annual_degradation.replace(',', '.'))
         : null,
@@ -133,7 +145,10 @@ export function ModulesTab() {
       width: mod.width?.toString().replace('.', ',') || '',
       warranty: mod.warranty || '',
       warranty_manufacturing: mfgDigits || rawMfg || fallbackMfg,
-      warranty_linear: mod.warranty_linear || '',
+      warranty_linear_25y:
+        mod.warranty_linear_25y !== null && mod.warranty_linear_25y !== undefined
+          ? String(mod.warranty_linear_25y)
+          : '',
       annual_degradation:
         mod.annual_degradation !== null && mod.annual_degradation !== undefined
           ? mod.annual_degradation.toString().replace('.', ',')
@@ -194,7 +209,7 @@ export function ModulesTab() {
       'Altura_m',
       'Largura_m',
       'Garantia_Fabricacao_Anos',
-      'Garantia_Linear',
+      'Garantia_Linear_%_25_Anos',
       'Degradacao_Anual_%',
       'Distribuidora',
       'Observacoes',
@@ -250,7 +265,10 @@ export function ModulesTab() {
       const mfgNum = mfgStr ? parseInt(String(mfgStr).replace(/\D/g, ''), 10) : null
       const mfgText = mfgNum ? `${mfgNum} anos` : mfgStr
 
-      const linearText = (row['Garantia_Linear'] || '').trim()
+      const linearPct = parseLinear25y(
+        row['Garantia_Linear_%_25_Anos'] || row['Garantia_Linear'] || '',
+      )
+      const linearText = linearPct ? `${linearPct}% em 25 anos` : ''
       const warranty =
         [mfgText ? `Fabricação: ${mfgText}` : '', linearText ? `Linear: ${linearText}` : '']
           .filter(Boolean)
@@ -268,7 +286,7 @@ export function ModulesTab() {
         height: parseNum(row['Altura_m'] || row['height']),
         width: parseNum(row['Largura_m'] || row['width']),
         warranty_manufacturing: mfgText,
-        warranty_linear: linearText,
+        warranty_linear_25y: linearPct,
         warranty,
         annual_degradation: parseNum(row['Degradacao_Anual_%'] || row['annual_degradation']),
         notes: row['Observacoes'] || row['notes'] || '',
@@ -386,13 +404,24 @@ export function ModulesTab() {
             </div>
           </div>
           <div className="space-y-2">
-            <Label className="font-semibold text-xs text-slate-700">Garantia linear</Label>
-            <Input
-              placeholder="Ex: 84% em 25 anos"
-              value={form.warranty_linear}
-              onChange={(e) => setForm({ ...form, warranty_linear: e.target.value })}
-              className="bg-background h-9 text-sm"
-            />
+            <Label className="font-semibold text-xs text-slate-700">
+              Garantia linear dos módulos (% em 25 anos)
+            </Label>
+            <div className="relative">
+              <Input
+                type="number"
+                inputMode="numeric"
+                min="0"
+                max="100"
+                placeholder="Ex: 84"
+                value={form.warranty_linear_25y}
+                onChange={(e) => setForm({ ...form, warranty_linear_25y: e.target.value })}
+                className="bg-background pr-24 h-9 text-sm"
+              />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">
+                % em 25 anos
+              </span>
+            </div>
           </div>
           <div className="space-y-2">
             <Label className="font-semibold text-xs text-slate-700">Degradação anual</Label>
@@ -523,7 +552,7 @@ export function ModulesTab() {
                     {d.height && d.width ? (d.height * d.width).toFixed(2) : '-'}
                   </td>
                   <td className="p-3">
-                    {d.warranty_manufacturing || d.warranty_linear ? (
+                    {d.warranty_manufacturing || d.warranty_linear_25y ? (
                       <div className="text-xs space-y-0.5">
                         {d.warranty_manufacturing && (
                           <div className="text-slate-700">
@@ -533,12 +562,14 @@ export function ModulesTab() {
                               : `${d.warranty_manufacturing} anos`}
                           </div>
                         )}
-                        {d.warranty_linear && (
-                          <div className="text-slate-600">
-                            <span className="text-muted-foreground font-normal">Linear:</span>{' '}
-                            {d.warranty_linear}
-                          </div>
-                        )}
+                        {d.warranty_linear_25y !== null &&
+                          d.warranty_linear_25y !== undefined &&
+                          Number(d.warranty_linear_25y) > 0 && (
+                            <div className="text-slate-600">
+                              <span className="text-muted-foreground font-normal">Linear:</span>{' '}
+                              {Number(d.warranty_linear_25y)}% em 25 anos
+                            </div>
+                          )}
                       </div>
                     ) : d.warranty ? (
                       <span className="text-xs text-slate-700">

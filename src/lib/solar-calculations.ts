@@ -207,10 +207,22 @@ function formatWarrantyYears(val: any, defaultFallback: string = '-'): string {
 }
 
 /**
+ * Concatena a garantia com o rótulo amigável "garantia de fabricação"
+ * (pedido do usuário para a lista de equipamentos enviada ao Gerador:
+ * ex: "12 anos — garantia de fabricação").
+ */
+function labelWarranty(val: any, defaultFallback: string): string {
+  const years = formatWarrantyYears(val, '')
+  if (!years) return defaultFallback
+  if (/garantia|fabrica/i.test(years)) return years
+  return `${years} — garantia de fabricação`
+}
+
+/**
  * Constrói o array `equipments` esperado pelos templates de proposta (ex: Template 2)
  * Ordem:
- * 1. Módulos da proposta: item = nome/modelo, especificacao = potência etc., qtd = module_qty, garantia = catálogo (ex: "25 anos")
- * 2. Inversores da proposta: item = marca/modelo, especificacao = potência etc., qtd, garantia = catálogo (ex: "10 anos")
+ * 1. Módulos da proposta: item = nome/modelo, especificacao = potência etc., qtd = module_qty, garantia = catálogo (ex: "12 anos — garantia de fabricação")
+ * 2. Inversores da proposta: item = marca/modelo, especificacao = potência etc., qtd, garantia = catálogo (ex: "10 anos — garantia de fabricação")
  *    - Se não houver inversor selecionado, omite a linha sem quebrar o array
  * 3. Insumos do kit (estrutura, cabos, conectores etc.): item = nome do insumo, especificacao = tipo/base, qtd, garantia = "-"
  */
@@ -271,7 +283,7 @@ export function buildEquipmentsArray(params: {
       mod?.warranty ||
       mod?.notes?.match(/(\d+)\s*anos?/i)?.[0] ||
       '25 anos'
-    const modWarranty = formatWarrantyYears(rawModWarranty, '25 anos')
+    const modWarranty = labelWarranty(rawModWarranty, '25 anos')
 
     items.push({
       item: itemName,
@@ -301,7 +313,7 @@ export function buildEquipmentsArray(params: {
       const typeStr = inv.type ? String(inv.type) : ''
       const spec = [powerStr, typeStr].filter(Boolean).join(' · ') || 'Inversor de Conexão à Rede'
 
-      const invWarranty = formatWarrantyYears(inv.warranty, '10 anos')
+      const invWarranty = labelWarranty(inv.warranty, '10 anos')
 
       items.push({
         item: invName,
