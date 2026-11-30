@@ -609,10 +609,17 @@ export function SizingTab({ neg, reload }: { neg: any; reload: () => void }) {
                       {m.annual_degradation
                         ? ` · Degradação: ${String(m.annual_degradation).replace('.', ',')}% a.a.`
                         : ''}
+                      {m.available === false ? ' · Indisponível' : ''}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {selectedMod?.available === false && (
+                <p className="text-[11px] text-destructive flex items-center gap-1.5">
+                  <AlertTriangle className="w-3 h-3 shrink-0" />
+                  Indisponível no catálogo — mantido na negociação por já estar selecionado.
+                </p>
+              )}
             </div>
           </div>
 

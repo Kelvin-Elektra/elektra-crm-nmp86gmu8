@@ -480,6 +480,17 @@ export function InverterSelectorWithFilter({
                               </Badge>
                             )}
 
+                            {/* Sinalização de indisponibilidade (não bloqueia seleção) */}
+                            {inv.available === false && (
+                              <Badge
+                                variant="outline"
+                                className="text-[11px] border-destructive/40 text-destructive bg-destructive/5 gap-1"
+                              >
+                                <AlertTriangle className="w-3 h-3" />
+                                Indisponível
+                              </Badge>
+                            )}
+
                             {/* Badge de compatibilidade (Regra 5) */}
                             {isComp ? (
                               <Badge className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] gap-1">
@@ -579,6 +590,17 @@ export function InverterSelectorWithFilter({
                       <Badge variant="secondary" className="text-xs font-mono">
                         Total: {(item.power * item.qty).toFixed(2)} kW
                       </Badge>
+
+                      {/* Sinalização de indisponibilidade (não bloqueia) */}
+                      {item.data?.available === false && (
+                        <Badge
+                          variant="outline"
+                          className="text-[11px] border-destructive/40 text-destructive bg-destructive/5 gap-1"
+                        >
+                          <AlertTriangle className="w-3 h-3" />
+                          Indisponível
+                        </Badge>
+                      )}
 
                       {/* Badge de compatibilidade */}
                       {isComp ? (

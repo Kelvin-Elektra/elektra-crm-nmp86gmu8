@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { getNegotiation, getProposalsByNeg } from '@/services/db'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import {
   FileArchive,
   ArrowRightLeft,
   ShieldCheck,
+  Pencil,
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -39,6 +40,7 @@ import {
 import { useRealtime } from '@/hooks/use-realtime'
 import pb from '@/lib/pocketbase/client'
 import { useAuth } from '@/contexts/AuthContext'
+import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -77,6 +79,10 @@ export default function NegotiationDetail() {
   } | null>(null)
   const [flowDialogOpen, setFlowDialogOpen] = useState(false)
   const [flowConfirmReopen, setFlowConfirmReopen] = useState(false)
+  const [isRenaming, setIsRenaming] = useState(false)
+  const [renameTitle, setRenameTitle] = useState('')
+  const [isSavingTitle, setIsSavingTitle] = useState(false)
+  const cancelRenameRef = useRef(false)
   const [flowSent, setFlowSent] = useState(() => {
     try {
       return id ? localStorage.getItem(`flow_sent_${id}`) === 'true' : false
@@ -238,6 +244,45 @@ export default function NegotiationDetail() {
     }
   }
 
+  const startRename = () => {
+    setRenameTitle(neg?.title || '')
+    setIsRenaming(true)
+  }
+
+  const cancelRename = () => {
+    cancelRenameRef.current = true
+    setIsRenaming(false)
+  }
+
+  const handleRenameSubmit = async () => {
+    if (cancelRenameRef.current) {
+      cancelRenameRef.current = false
+      return
+    }
+    if (!neg || isSavingTitle) return
+    const nextTitle = renameTitle.trim()
+    if (!nextTitle || nextTitle === neg.title) {
+      setIsRenaming(false)
+      return
+    }
+    setIsSavingTitle(true)
+    try {
+      await pb.collection('negotiations').update(neg.id, { title: nextTitle })
+      toast({ title: 'Sucesso', description: 'Nome da negociação atualizado.' })
+      setIsRenaming(false)
+      setIsSavingTitle(false)
+      loadData()
+    } catch (e: any) {
+      toast({
+        title: 'Erro',
+        description: e.message || 'Não foi possível renomear a negociação.',
+        variant: 'destructive',
+      })
+    } finally {
+      setIsSavingTitle(false)
+    }
+  }
+
   const handleOwnerChange = async (newOwnerId: string) => {
     try {
       await pb.collection('negotiations').update(neg.id, { owner_id: newOwnerId })
@@ -264,7 +309,39 @@ export default function NegotiationDetail() {
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div>
-            <h2 className="text-2xl font-bold tracking-tight">{neg.title}</h2>
+            {isRenaming ? (
+              <Input
+                aria-label="Nome da negociação"
+                value={renameTitle}
+                onChange={(e) => setRenameTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    handleRenameSubmit()
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault()
+                    cancelRename()
+                  }
+                }}
+                onBlur={handleRenameSubmit}
+                autoFocus
+                disabled={isSavingTitle}
+                className="h-9 max-w-md text-lg font-bold"
+              />
+            ) : (
+              <h2 className="text-2xl font-bold tracking-tight flex items-center gap-1.5">
+                {neg.title}
+                <button
+                  type="button"
+                  onClick={startRename}
+                  aria-label="Renomear negociação"
+                  title="Renomear negociação"
+                  className="p-1 rounded-md text-muted-foreground/60 hover:text-foreground hover:bg-muted transition-colors"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+              </h2>
+            )}
             <div className="flex items-center gap-2 mt-1">
               <Badge
                 variant="outline"
