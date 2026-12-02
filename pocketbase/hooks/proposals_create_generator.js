@@ -2460,6 +2460,49 @@ routerAdd(
         }
       }
 
+      // Campos que o contrato do Gerador declara como ARRAY (variable_schema
+      // dynamic com type/kind 'array'): se a resolução (mapeamento manual do
+      // ADM ou semântica) produziu um escalar (string/número/booleano),
+      // encapsula em array de 1 elemento — sem isso o Gerador sanitiza o
+      // campo e o substitui por valores mock. Valores que já são array (ou
+      // objetos) passam intactos — nunca array de array.
+      function coerceScalarToArrayForGenerator(v) {
+        if (v === undefined || v === null) return v
+        if (Array.isArray(v)) return v
+        if (typeof v === 'object') return v
+        return [v]
+      }
+      var arrayTypedDynamicKeys = {}
+      if (Array.isArray(templateDynamicSchema)) {
+        for (var ari = 0; ari < templateDynamicSchema.length; ari++) {
+          var arItem = templateDynamicSchema[ari]
+          if (!arItem || typeof arItem === 'string') continue
+          var arKey = arItem.key || arItem.name || ''
+          var arType = String(arItem.type || arItem.kind || '').toLowerCase()
+          if (arKey && arType.indexOf('array') !== -1) arrayTypedDynamicKeys[arKey] = true
+        }
+      } else if (templateDynamicSchema && typeof templateDynamicSchema === 'object') {
+        for (var atk in templateDynamicSchema) {
+          var atItem = templateDynamicSchema[atk]
+          var atType =
+            atItem && typeof atItem === 'object'
+              ? String(atItem.type || atItem.kind || '').toLowerCase()
+              : ''
+          if (atType.indexOf('array') !== -1) arrayTypedDynamicKeys[atk] = true
+        }
+      }
+      for (var coercedKey in arrayTypedDynamicKeys) {
+        if (resolvedDynamic[coercedKey] === undefined) continue
+        var coercedVal = coerceScalarToArrayForGenerator(resolvedDynamic[coercedKey])
+        resolvedDynamic[coercedKey] = coercedVal
+        if (resolvedReport[coercedKey]) resolvedReport[coercedKey].value = coercedVal
+        if (enrichedLead[coercedKey] !== undefined) enrichedLead[coercedKey] = coercedVal
+        if (enrichedSizing[coercedKey] !== undefined) enrichedSizing[coercedKey] = coercedVal
+        if (enrichedFinancial[coercedKey] !== undefined) enrichedFinancial[coercedKey] = coercedVal
+        if (enrichedNegotiation[coercedKey] !== undefined)
+          enrichedNegotiation[coercedKey] = coercedVal
+      }
+
       // Espelhar variáveis dinâmicas em fixed_data se o schema fixed do template as declarar
       if (isTemplate4 && typeof isTemplate4 === 'boolean') {
         // Template 4: sem schema fixed declarado no contrato, mas o Gerador usa

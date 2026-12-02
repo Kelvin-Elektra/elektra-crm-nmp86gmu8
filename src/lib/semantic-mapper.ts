@@ -971,6 +971,33 @@ export function enrichPayloadWithSemanticVariables(
   const enrichedFinancial = { ...payload.financial }
   const dynamicMap: Record<string, any> = {}
 
+  // Campos que o contrato do Gerador declara como ARRAY (variable_schema
+  // dynamic com type/kind 'array'): se a resolução (mapeamento manual do ADM
+  // ou semântica) produzir um escalar (string/número/booleano), encapsula em
+  // array de 1 elemento — sem isso o Gerador sanitiza o campo e o substitui
+  // por valores mock. Valores que já são array (ou objetos) passam intactos —
+  // nunca array de array.
+  const isGeneratorArrayType = (item: any): boolean => {
+    if (!item || typeof item === 'string') return false
+    const t = String(item.type || item.kind || '').toLowerCase()
+    return t.indexOf('array') !== -1
+  }
+  const arrayTypedDynamicKeys: Record<string, boolean> = {}
+  if (Array.isArray(dynamicSchema)) {
+    for (const item of dynamicSchema) {
+      const key = typeof item === 'string' ? '' : item.key || item.name || ''
+      if (key && isGeneratorArrayType(item)) arrayTypedDynamicKeys[key] = true
+    }
+  } else if (dynamicSchema && typeof dynamicSchema === 'object') {
+    for (const key of Object.keys(dynamicSchema)) {
+      if (isGeneratorArrayType(dynamicSchema[key])) arrayTypedDynamicKeys[key] = true
+    }
+  }
+  const coerceScalarToArray = (v: any): any => {
+    if (v === undefined || v === null || typeof v === 'object') return v
+    return [v]
+  }
+
   const resolved: Record<string, any> = {}
   const unresolved: string[] = []
 
@@ -1028,7 +1055,10 @@ export function enrichPayloadWithSemanticVariables(
       }
     }
     if (resolvedValue !== undefined) {
-      dynamicMap[k] = resolvedValue
+      const coercedValue =
+        arrayTypedDynamicKeys[k] !== undefined ? coerceScalarToArray(resolvedValue) : resolvedValue
+      resolvedValue = coercedValue
+      dynamicMap[k] = coercedValue
       resolved[k] = {
         resolved: true,
         category: resolutionCategory,
