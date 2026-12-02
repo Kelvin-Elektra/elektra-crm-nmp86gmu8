@@ -184,6 +184,18 @@ export const CRM_FIELD_SECTIONS: CrmFieldSection[] = [
         section: 'sizing',
       },
       {
+        path: 'sizing.hsp',
+        label: 'HSP / Irradiação Solar Média (kWh/m²·dia)',
+        section: 'sizing',
+        description: 'Horas de Sol Pleno (irradiação média) da cidade da negociação',
+      },
+      {
+        path: 'sizing.warranty_linear_25y',
+        label: 'Garantia Linear dos Módulos (% em 25 anos)',
+        section: 'sizing',
+        description: 'Garantia de performance linear do módulo do catálogo ao fim de 25 anos (%)',
+      },
+      {
         path: 'address_struct.city',
         label: 'Cidade da Usina (address_struct.city)',
         section: 'sizing',
@@ -302,6 +314,44 @@ export const CRM_FIELD_SECTIONS: CrmFieldSection[] = [
         path: 'tariff_details.tusd',
         label: 'Componente TUSD da Tarifa (R$/kWh)',
         section: 'financial',
+      },
+      {
+        path: 'financial.tariff_details.te',
+        label: 'Componente TE da Tarifa — via financial (R$/kWh)',
+        section: 'financial',
+      },
+      {
+        path: 'financial.tariff_details.tusd',
+        label: 'Componente TUSD da Tarifa — via financial (R$/kWh)',
+        section: 'financial',
+      },
+      {
+        path: 'financial.tariff_details.total',
+        label: 'Tarifa Total (TE + TUSD) (R$/kWh)',
+        section: 'financial',
+        description: 'Soma dos componentes TE e TUSD da concessionária da negociação',
+      },
+      {
+        path: 'financial.current_monthly_bill',
+        label: 'Conta Média Atual (R$/mês)',
+        section: 'financial',
+        description: 'Conta de energia média atual do cliente antes da instalação',
+      },
+      {
+        path: 'financial.min_bill_after_solar',
+        label: 'Conta Mínima Após Solar (R$/mês)',
+        section: 'financial',
+      },
+      {
+        path: 'financial.future_monthly_bill',
+        label: 'Conta Estimada Após Solar (R$/mês)',
+        section: 'financial',
+      },
+      {
+        path: 'financial.calc_snapshot.public_lighting_fee',
+        label: 'Iluminação Pública (R$/mês)',
+        section: 'financial',
+        description: 'Custo mensal de iluminação pública da fatura da negociação',
       },
       {
         path: 'financial.subtotal',
